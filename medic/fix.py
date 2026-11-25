@@ -46,6 +46,8 @@ def _render_files(workdir: Path) -> str:
     """Every .py file, tagged so the model knows which ones are read-only."""
     parts = []
     for path in sorted(workdir.rglob("*.py")):
+        if path.is_symlink():  # never follow links: they may point outside the project
+            continue
         rel = path.relative_to(workdir)
         text = path.read_text(errors="replace")
         if len(text) > MAX_FILE_CHARS:

@@ -36,7 +36,9 @@ def checkout(state: MedicState) -> dict:
         raise ValueError(f"target_dir is not a directory: {target}")
 
     workdir = WORKSPACE / f"run-{uuid.uuid4().hex[:8]}"
-    shutil.copytree(target, workdir, ignore=COPY_IGNORE)
+    # symlinks=True copies links AS links, so a link to e.g. ~/.ssh/id_rsa never
+    # turns into a real file (with the secret inside) in the workspace.
+    shutil.copytree(target, workdir, ignore=COPY_IGNORE, symlinks=True)
     return {"workdir": str(workdir), "iteration": 0, "status": "running"}
 
 
