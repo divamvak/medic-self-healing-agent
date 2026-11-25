@@ -1,0 +1,19 @@
+[project]
+name = "medic"
+version = "0.1.0"
+description = "Self-healing bug-fix agent: runs tests, proposes a fix, re-runs until green (LangGraph loop)."
+requires-python = ">=3.12"
+# Exact pins = the proven stable combo from crypto-signal-agent (see lang/CLAUDE.md baseline).
+dependencies = [
+    "langgraph==1.2.22",
+    "langchain-core==1.6.13",
+    "langchain-anthropic==1.7.7",
+    "anthropic==0.125.0",
+    "langsmith==0.14.17",
+    "python-dotenv==1.2.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest==9.1.1",
+]

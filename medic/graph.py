@@ -1,0 +1,99 @@
+"""The Medic loop: checkout -> run_tests -> (propose_fix -> apply_patch -> run_tests)* -> finish.
+
+Every routing decision below is plain Python on numbers. The LLM never decides
+when we are done.
+"""
+
+from langgraph.errors import NodeError
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
+
+from medic.fix import propose_fix
+from medic.plumbing import apply_patch, checkout, run_tests
+from medic.state import MedicState
+
+# pytest exit codes that no source edit can fix: internal error, usage error, no tests.
+UNFIXABLE_EXIT_CODES = {3, 4, 5}
+
+
+def _budget_left(state: MedicState) -> bool:
+    return state["iteration"] < state["max_iterations"]
+
+
+def route_after_tests(state: MedicState) -> str:
+    if state["exit_code"] == 0:
+        return "finish"  # green: done
+    if state["exit_code"] in UNFIXABLE_EXIT_CODES:
+        return "finish"  # nothing an edit can do
+    if not _budget_left(state):
+        return "finish"  # out of budget: give up
+    return "propose_fix"  # 1 (failures), 2 (collection error), 124 (timeout): try a fix
+
+
+def route_after_patch(state: MedicState) -> str:
+    if not state["patch_error"]:
+        return "run_tests"  # applied: check it against the real tests
+    if _budget_left(state):
+        return "propose_fix"  # rejected: tell the LLM why, try again
+    return "finish"
+
+
+def finish(state: MedicState) -> dict:
+    """Turn the final numbers into one status word."""
+    if state.get("error"):
+        status = "error"
+    elif state["exit_code"] == 0:
+        status = "fixed" if state["iteration"] > 0 else "healthy"
+    elif state["exit_code"] in UNFIXABLE_EXIT_CODES:
+        status = "error"
+    else:
+        status = "gave_up"
+    return {"status": status}
+
+
+def on_llm_error(state: MedicState, error: NodeError) -> Command:
+    """propose_fix crashed (API down, bad key, refusal...): stop cleanly, keep the reason."""
+    return Command(
+        update={"error": f"{error.node}: {type(error.error).__name__}: {error.error}"},
+        goto="finish",
+    )
+
+
+def build_app():
+    g = StateGraph(MedicState)
+    g.add_node("checkout", checkout)
+    g.add_node("run_tests", run_tests)
+    g.add_node("propose_fix", propose_fix, error_handler=on_llm_error)
+    g.add_node("apply_patch", apply_patch)
+    g.add_node("finish", finish)
+
+    g.add_edge(START, "checkout")
+    g.add_edge("checkout", "run_tests")
+    g.add_conditional_edges("run_tests", route_after_tests, ["propose_fix", "finish"])
+    g.add_edge("propose_fix", "apply_patch")
+    g.add_conditional_edges("apply_patch", route_after_patch, ["run_tests", "propose_fix", "finish"])
+    g.add_edge("finish", END)
+    return g.compile()
+
+
+def initial_state(target_dir: str, max_iterations: int = 3) -> MedicState:
+    return {
+        "target_dir": target_dir,
+        "max_iterations": max_iterations,
+        "workdir": "",
+        "exit_code": -1,
+        "test_output": "",
+        "failures": -1,
+        "proposal": {},
+        "patch_error": "",
+        "patched_file": "",
+        "iteration": 0,
+        "attempts": [],
+        "error": "",
+        "status": "running",
+    }
+
+
+def recursion_limit(max_iterations: int) -> int:
+    """Super-steps the loop can need: checkout + first test + 3 per fix + finish, plus slack."""
+    return 3 + 3 * max_iterations + 5

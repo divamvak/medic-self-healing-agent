@@ -1,0 +1,14 @@
+# secrets & env
+.env
+.venv/
+
+# python caches
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# runtime artifacts (copies of target repos, checkpoints, logs)
+workspace/
+*.sqlite
+*.db
+logs/
