@@ -19,6 +19,8 @@ class MedicState(TypedDict):
     target_dir: str  # the original repo; NEVER modified
     max_iterations: int  # budget: stop trying after this many fixes
     run_id: str  # names the workdir and the sandbox; the CLI uses it for cleanup
+    github_repo: str  # "owner/repo" to open a PR on when fixed; "" = no PR
+    github_base: str  # branch the PR targets (e.g. "main")
 
     # --- set by checkout ---
     workdir: str  # a throw-away copy of target_dir; all edits happen here
@@ -41,3 +43,5 @@ class MedicState(TypedDict):
     # --- final result ---
     error: str  # set by the error handler if a node crashed (e.g. API down)
     status: Literal["running", "healthy", "fixed", "gave_up", "error"]
+    pr_url: str  # set by open_pr
+    pr_error: str  # why no PR was opened (the fix itself still stands)

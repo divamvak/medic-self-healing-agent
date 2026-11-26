@@ -29,13 +29,16 @@ def main() -> None:
     p = argparse.ArgumentParser(description="Medic: self-healing bug-fix agent")
     p.add_argument("target_dir")
     p.add_argument("--max-iterations", type=int, default=3)
+    p.add_argument("--github", default="", metavar="OWNER/REPO",
+                   help="open a PR there when fixed (needs MEDIC_GITHUB_TOKEN); never merges")
+    p.add_argument("--base", default="main", help="branch the PR targets")
     args = p.parse_args()
 
     app = build_app()
     run_id = uuid.uuid4().hex[:8]
     try:
         final = app.invoke(
-            initial_state(args.target_dir, args.max_iterations, run_id),
+            initial_state(args.target_dir, args.max_iterations, run_id, args.github, args.base),
             config={
                 "recursion_limit": recursion_limit(args.max_iterations),
                 "run_name": "medic",
@@ -53,6 +56,10 @@ def main() -> None:
         print(f"  #{a['iteration']}  {a['outcome']:<8} exit={a['exit_code']:>3}  {a['summary']}")
     if final["error"]:
         print(f"error: {final['error']}")
+    if final["pr_url"]:
+        print(f"PR opened (review it, Medic never merges): {final['pr_url']}")
+    if final["pr_error"]:
+        print(f"no PR: {final['pr_error']}")
     if final["workdir"]:
         print(f"\nworkdir: {final['workdir']}\n")
         print(_diff(Path(args.target_dir).resolve(), Path(final["workdir"])))

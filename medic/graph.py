@@ -10,6 +10,7 @@ from langgraph.types import Command
 
 from medic import runners
 from medic.fix import propose_fix
+from medic.github import open_pr
 from medic.plumbing import apply_patch, checkout, run_tests
 from medic.state import MedicState
 
@@ -61,6 +62,16 @@ def on_llm_error(state: MedicState, error: NodeError) -> Command:
     )
 
 
+def route_after_finish(state: MedicState) -> str:
+    """A PR only for a real fix, and only when a repo was given."""
+    return "open_pr" if state["status"] == "fixed" and state.get("github_repo") else END
+
+
+def on_pr_error(state: MedicState, error: NodeError) -> Command:
+    """No PR (bad token, stale target...): keep the fix and the reason, do not crash."""
+    return Command(update={"pr_error": f"{type(error.error).__name__}: {error.error}"}, goto=END)
+
+
 def build_app():
     g = StateGraph(MedicState)
     g.add_node("checkout", checkout)
@@ -68,21 +79,26 @@ def build_app():
     g.add_node("propose_fix", propose_fix, error_handler=on_llm_error)
     g.add_node("apply_patch", apply_patch)
     g.add_node("finish", finish)
+    g.add_node("open_pr", open_pr, error_handler=on_pr_error)
 
     g.add_edge(START, "checkout")
     g.add_edge("checkout", "run_tests")
     g.add_conditional_edges("run_tests", route_after_tests, ["propose_fix", "finish"])
     g.add_edge("propose_fix", "apply_patch")
     g.add_conditional_edges("apply_patch", route_after_patch, ["run_tests", "propose_fix", "finish"])
-    g.add_edge("finish", END)
+    g.add_conditional_edges("finish", route_after_finish, ["open_pr", END])
+    g.add_edge("open_pr", END)
     return g.compile()
 
 
-def initial_state(target_dir: str, max_iterations: int = 3, run_id: str = "") -> MedicState:
+def initial_state(target_dir: str, max_iterations: int = 3, run_id: str = "",
+                  github_repo: str = "", github_base: str = "main") -> MedicState:
     return {
         "target_dir": target_dir,
         "max_iterations": max_iterations,
         "run_id": run_id,
+        "github_repo": github_repo,
+        "github_base": github_base,
         "workdir": "",
         "sandbox": "",
         "exit_code": -1,
@@ -95,9 +111,11 @@ def initial_state(target_dir: str, max_iterations: int = 3, run_id: str = "") ->
         "attempts": [],
         "error": "",
         "status": "running",
+        "pr_url": "",
+        "pr_error": "",
     }
 
 
 def recursion_limit(max_iterations: int) -> int:
-    """Super-steps the loop can need: checkout + first test + 3 per fix + finish, plus slack."""
-    return 3 + 3 * max_iterations + 5
+    """Super-steps the loop can need: checkout + first test + 3 per fix + finish + open_pr, plus slack."""
+    return 4 + 3 * max_iterations + 5
