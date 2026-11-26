@@ -18,9 +18,11 @@ class MedicState(TypedDict):
     # --- set once at start (input) ---
     target_dir: str  # the original repo; NEVER modified
     max_iterations: int  # budget: stop trying after this many fixes
+    run_id: str  # names the workdir and the sandbox; the CLI uses it for cleanup
 
     # --- set by checkout ---
     workdir: str  # a throw-away copy of target_dir; all edits happen here
+    sandbox: str  # where tests run: "docker:<name>" or "local" (see medic/runners.py)
 
     # --- overwritten by run_tests on every iteration ---
     exit_code: int  # 0 = all green, 1 = failures, other = something is wrong

@@ -8,6 +8,7 @@ from langgraph.errors import NodeError
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command
 
+from medic import runners
 from medic.fix import propose_fix
 from medic.plumbing import apply_patch, checkout, run_tests
 from medic.state import MedicState
@@ -39,7 +40,8 @@ def route_after_patch(state: MedicState) -> str:
 
 
 def finish(state: MedicState) -> dict:
-    """Turn the final numbers into one status word."""
+    """Remove the sandbox, then turn the final numbers into one status word."""
+    runners.stop(state.get("sandbox", ""))
     if state.get("error"):
         status = "error"
     elif state["exit_code"] == 0:
@@ -76,11 +78,13 @@ def build_app():
     return g.compile()
 
 
-def initial_state(target_dir: str, max_iterations: int = 3) -> MedicState:
+def initial_state(target_dir: str, max_iterations: int = 3, run_id: str = "") -> MedicState:
     return {
         "target_dir": target_dir,
         "max_iterations": max_iterations,
+        "run_id": run_id,
         "workdir": "",
+        "sandbox": "",
         "exit_code": -1,
         "test_output": "",
         "failures": -1,
