@@ -85,7 +85,7 @@ def test_no_token_no_calls(monkeypatch):
     assert "MEDIC_GITHUB_TOKEN" in final["pr_error"] and fake.calls == []
 
 
-@pytest.mark.parametrize("repo", ["o/r/../../x", "o", "o/r?x=1", "https://github.com/o/r"])
+@pytest.mark.parametrize("repo", ["o/r/../../x", "../..", "o/..", "./r", "o", "o/r?x=1", "https://github.com/o/r"])
 def test_bad_repo_is_refused(monkeypatch, repo):
     fake = FakeGitHub({})
     final = _fixed_run(monkeypatch, fake, repo=repo)
@@ -135,3 +135,15 @@ def test_http_errors_never_contain_the_token(monkeypatch):
     with pytest.raises(gh.GitHubError) as e:
         gh._request("GET", "/repos/o/r", TOKEN)
     assert TOKEN not in str(e.value) and "401" in str(e.value)
+
+
+@pytest.mark.parametrize("base", ["../../x", "main/..", "a//b", "."])
+def test_bad_base_branch_is_refused(monkeypatch, base):
+    fake = FakeGitHub({})
+    monkeypatch.setenv("MEDIC_GITHUB_TOKEN", TOKEN)
+    monkeypatch.setattr(gh, "_request", fake)
+    llm, _ = fake_llm(GOOD)
+    monkeypatch.setattr(graph, "propose_fix", llm)
+    state = graph.initial_state(str(TOY), 3, run_id=uuid.uuid4().hex[:8], github_repo="o/r", github_base=base)
+    final = graph.build_app().invoke(state, config={"recursion_limit": graph.recursion_limit(3)})
+    assert "bad repo" in final["pr_error"] and fake.calls == []

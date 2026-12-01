@@ -48,6 +48,12 @@ def _request(method: str, path: str, token: str, body: dict | None = None) -> di
 
 
 # ------------------------------------------------------------------ helpers
+def _safe_segments(*values: str) -> bool:
+    """No '.'/'..' segments and no empty ones: these values go into API URLs, and
+    'a/../..' would point the request at another endpoint (path traversal)."""
+    return all(seg not in ("", ".", "..") for v in values for seg in v.split("/"))
+
+
 def changed_files(target_dir: str, workdir: str) -> list[str]:
     """Source files Medic changed (relative paths). Only existing files can change."""
     target, work = Path(target_dir).resolve(), Path(workdir)
@@ -92,7 +98,7 @@ def pr_body(state: MedicState, files: list[str]) -> str:
 def open_pr(state: MedicState) -> dict:
     """Branch from base, upload the fixed files, open a PR. Refuses on any doubt."""
     repo, base = state["github_repo"], state["github_base"]
-    if not _REPO.match(repo) or not _BRANCH.match(base):
+    if not _REPO.match(repo) or not _BRANCH.match(base) or not _safe_segments(repo, base):
         raise GitHubError(f"bad repo or base branch: {repo!r} {base!r}")
     token = os.getenv("MEDIC_GITHUB_TOKEN", "")
     if not token:

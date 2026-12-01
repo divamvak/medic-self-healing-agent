@@ -1,0 +1,23 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read            # CI only reads the repo
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions pinned by commit SHA: a tag can be moved, a SHA cannot.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
+      - name: Install (locked)
+        run: uv sync --locked
+      - name: Build the Docker sandbox image (so the isolation tests run, not skip)
+        run: docker build -t medic-sandbox:py3.12-pytest9.1.1 sandbox/
+      - name: Tests (offline; the live E2B tests are opt-in and skip here)
+        run: uv run pytest -q tests
