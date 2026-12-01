@@ -35,7 +35,7 @@ def checkout(state: MedicState) -> dict:
     # turns into a real file (with the secret inside) in the workspace.
     shutil.copytree(target, workdir, ignore=COPY_IGNORE, symlinks=True)
     # One sandbox for the whole run (reused by every test pass, removed in finish).
-    sandbox = runners.start(run_id, str(workdir))
+    sandbox = runners.start(run_id, str(workdir), str(target))  # backend chosen by the ORIGINAL path
     return {"run_id": run_id, "workdir": str(workdir), "sandbox": sandbox,
             "iteration": 0, "status": "running"}
 

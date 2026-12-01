@@ -62,6 +62,13 @@ def on_llm_error(state: MedicState, error: NodeError) -> Command:
     )
 
 
+def on_sandbox_error(state: MedicState, error: NodeError) -> Command:
+    """checkout could not create the sandbox (E2B down, no key, Docker image missing...).
+    Fail closed: no test of the target ran anywhere; stop with the reason."""
+    return Command(update={"error": f"sandbox: {type(error.error).__name__}: {error.error}",
+                           "sandbox": "", "iteration": 0}, goto="finish")
+
+
 def route_after_finish(state: MedicState) -> str:
     """A PR only for a real fix, and only when a repo was given."""
     return "open_pr" if state["status"] == "fixed" and state.get("github_repo") else END
@@ -74,7 +81,7 @@ def on_pr_error(state: MedicState, error: NodeError) -> Command:
 
 def build_app():
     g = StateGraph(MedicState)
-    g.add_node("checkout", checkout)
+    g.add_node("checkout", checkout, error_handler=on_sandbox_error)
     g.add_node("run_tests", run_tests)
     g.add_node("propose_fix", propose_fix, error_handler=on_llm_error)
     g.add_node("apply_patch", apply_patch)

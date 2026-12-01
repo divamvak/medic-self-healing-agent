@@ -42,7 +42,7 @@ def main() -> None:
             config={
                 "recursion_limit": recursion_limit(args.max_iterations),
                 "run_name": "medic",
-                "tags": ["medic", "phase2", runners.backend()],
+                "tags": ["medic", "phase2", runners.choose_backend(args.target_dir)],
                 "metadata": {"target": Path(args.target_dir).name, "run_id": run_id},
             },
         )
